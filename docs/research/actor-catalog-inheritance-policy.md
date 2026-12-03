@@ -4,9 +4,9 @@ This note records the evidence boundaries behind the converter's actor catalog. 
 
 ## Use Traits
 
-The resolver reads the Traits flag as ACBS `u16` offset 18, bit 0 (`0x0001`). It follows NPC `TPLT` links only while that bit is set, with a visited set and no fixed depth limit. It uses the final NPC's race, sex, skin override, and FaceGen identity. A missing, zero, deleted, wrong-type, cyclic, or `LVLN` target leaves one unresolved row for the original NPC, with no parts or head.
+The resolver reads the Traits flag as ACBS `u16` offset 18, bit 0 (`0x0001`). It follows NPC `TPLT` links only while that bit is set, with a visited set and no fixed depth limit. It uses the final NPC's race, sex, skin override, weight, and FaceGen identity. A missing, zero, deleted, wrong-type, cyclic, or `LVLN` target leaves one unresolved row for the original NPC, with no parts or head.
 
-The Creation Kit describes Use Traits as using the ActorBase's Traits tab, and that tab identifies race, sex, and skin. xEdit's TES5 definition exposes the template bit and links, but does not provide a field-to-flag `SetDontShow` mapping. CommonLib declares `CopyFromTemplateForms`, but its implementation is not public. Therefore, per-field inheritance here follows CK documentation, not decompiled copy logic.
+The Creation Kit describes Use Traits as using the ActorBase's Traits tab, and that tab identifies race, sex, and skin. xEdit's TES5 definition exposes the template bit and links, but does not provide a field-to-flag `SetDontShow` mapping. CommonLib declares `CopyFromTemplateForms`, but its implementation is not public. Race, sex, skin and FaceGen ownership therefore follow CK documentation; height and weight also follow the static trace of `0x1403c1e30` in `docs/research/retail/q10-npc-templates.md`.
 
 ## Skin fallback
 

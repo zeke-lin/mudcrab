@@ -1421,14 +1421,14 @@ fn nam7_with_non_four_byte_payloads_is_rejected_as_malformed() {
 }
 
 #[test]
-fn a_templated_npc_keeps_its_own_nam7_and_never_inherits_one() {
+fn a_use_traits_npc_takes_nam7_from_its_traits_root() {
     let directory = tempfile::tempdir().unwrap();
-    let traits_npc = |id: u32, race: u32, weight: Option<f32>| {
+    let traits_npc = |id: u32, template: u32, race: u32, weight: Option<f32>| {
         let mut acbs = vec![0u8; 24];
         acbs[18..20].copy_from_slice(&1u16.to_le_bytes());
         let mut fields = vec![
             (b"ACBS", acbs),
-            (b"TPLT", 0x900u32.to_le_bytes().to_vec()),
+            (b"TPLT", template.to_le_bytes().to_vec()),
             (b"RNAM", race.to_le_bytes().to_vec()),
         ];
         if let Some(weight) = weight {
@@ -1437,10 +1437,13 @@ fn a_templated_npc_keeps_its_own_nam7_and_never_inherits_one() {
         items::record(b"NPC_", id, &fields)
     };
     let mut records = vec![
-        // Traits inherit race from template; NAM7 remains own-record only.
+        // Use Traits copies race and weight from the template root, so the root's NAM7 wins.
         items::npc_with_weight(0x900, 0x201, false, 80.0),
-        traits_npc(0x100, 0x200, Some(20.0)),
-        traits_npc(0x101, 0x200, None),
+        traits_npc(0x100, 0x900, 0x200, Some(20.0)),
+        traits_npc(0x101, 0x900, 0x200, None),
+        // A root with no NAM7 leaves the templated NPC without a weight.
+        items::npc(0x901, 0x201, false),
+        traits_npc(0x102, 0x901, 0x200, Some(20.0)),
         items::race(0x200, "OwnRace", Some(0x300), false),
         items::race(0x201, "TemplateRace", Some(0x301), false),
     ];
@@ -1448,19 +1451,24 @@ fn a_templated_npc_keeps_its_own_nam7_and_never_inherits_one() {
     let path = write_plugin(directory.path(), "Skyrim.esm", &records);
 
     let catalog = resolve(&path);
-    let no_nam7 = catalog.models.iter().find(|row| row.id == 0x101).unwrap();
+    let row = |id: u32| catalog.models.iter().find(|row| row.id == id).unwrap();
+    let own_nam7 = row(0x100);
     assert_eq!(
-        no_nam7.race_id, 0x201,
+        own_nam7.race_id, 0x201,
         "traits must resolve through template"
     );
-    assert_eq!(no_nam7.weight, None);
-    let own = catalog.models.iter().find(|row| row.id == 0x100).unwrap();
-    assert_eq!(own.race_id, 0x201, "traits must resolve through template");
-    assert_eq!(own.weight, Some(20.0));
+    assert_eq!(own_nam7.weight, Some(80.0), "the root's NAM7 wins");
+    let no_own_nam7 = row(0x101);
+    assert_eq!(no_own_nam7.race_id, 0x201);
+    assert_eq!(no_own_nam7.weight, Some(80.0));
+    let no_root_nam7 = row(0x102);
+    assert_eq!(no_root_nam7.race_id, 0x201);
+    assert_eq!(no_root_nam7.weight, None);
 
     let connection = export(directory.path(), &path);
-    assert_eq!(stored_weight(&connection, 0x100), Some(20.0));
-    assert_eq!(stored_weight(&connection, 0x101), None);
+    assert_eq!(stored_weight(&connection, 0x100), Some(80.0));
+    assert_eq!(stored_weight(&connection, 0x101), Some(80.0));
+    assert_eq!(stored_weight(&connection, 0x102), None);
 }
 
 /// A database whose `actor_models` predates the skin tone and weight columns gains them when the

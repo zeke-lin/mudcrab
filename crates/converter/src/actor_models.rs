@@ -141,8 +141,9 @@ pub struct ActorModelRow {
     /// `NPC_/QNAM`, the body skin tone as RGB in 0..1 on the encoded (not linearised) scale.
     /// The game hands it to the body, hands and feet shaders as their tint colour.
     pub skin_tone: Option<[f32; 3]>,
-    /// `NPC_/NAM7`, the body's own-record weight in 0..100. Traits inheritance is unresolved;
-    /// absent, malformed, non-finite or out-of-range values mean no weight.
+    /// `NPC_/NAM7`, the body's weight in 0..100 of the effective Traits root: the NPC's own record
+    /// when Use Traits is off, else the appearance root's. Absent, malformed, non-finite or
+    /// out-of-range values mean no weight, and an unresolved Traits chain publishes none.
     pub weight: Option<f32>,
 }
 
@@ -239,9 +240,7 @@ pub(crate) fn resolve_actor_models_with_race_authoring(
     for id in npc_ids {
         let source_view = SubrecordView::new(&records[&id].subrecords);
         let Some(root_id) = traits_root(id, records, &mut catalog) else {
-            catalog
-                .models
-                .push(unresolved_row(id, npc_weight(&source_view)));
+            catalog.models.push(unresolved_row(id));
             continue;
         };
         let view = SubrecordView::new(&records[&root_id].subrecords);
@@ -266,8 +265,10 @@ pub(crate) fn resolve_actor_models_with_race_authoring(
             skin_tone: (!traits_enabled(&source_view))
                 .then(|| npc_skin_tone(&source_view))
                 .flatten(),
-            // NAM7 follows the conservative own-record policy from QNAM; never infer Traits.
-            weight: npc_weight(&source_view),
+            // Use Traits bit 0 copies height and weight from the appearance root
+            // (docs/research/retail/q10-npc-templates.md), so a templated NPC takes the root's
+            // NAM7, not its own. Without the bit the root is the NPC itself.
+            weight: npc_weight(&view),
         };
 
         let Some(race_id) = view.get_form_id(b"RNAM").filter(|race_id| *race_id != 0) else {
@@ -347,7 +348,7 @@ pub(crate) fn resolve_actor_models_with_race_authoring(
     (catalog, race_authoring)
 }
 
-fn unresolved_row(id: u32, weight: Option<f32>) -> ActorModelRow {
+fn unresolved_row(id: u32) -> ActorModelRow {
     ActorModelRow {
         id,
         race_id: 0,
@@ -357,7 +358,7 @@ fn unresolved_row(id: u32, weight: Option<f32>) -> ActorModelRow {
         head_source: None,
         resolution: "unresolved",
         skin_tone: None,
-        weight,
+        weight: None,
     }
 }
 

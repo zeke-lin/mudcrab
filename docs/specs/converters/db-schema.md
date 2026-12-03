@@ -2131,9 +2131,13 @@ still loads and its actors stay untinted.
 
 **Body weight.** `NPC_/NAM7` is one little-endian `f32` in 0..100: the weight the game blends
 between the thin (`_0`) and heavy (`_1`) body meshes (0 is thinnest, 100 is heaviest). The column
-is nullable; a base with no `NAM7`, or with a short, non-finite or out-of-range one, stores `NULL`
-and the engine draws the heavy body. The weight comes only from the base's own record: `TPLT`
-template inheritance is not resolved for it, matching `QNAM` and `RNAM`. The column arrived after
+is nullable; a base whose effective record has no `NAM7`, or a short, non-finite or out-of-range
+one, stores `NULL` and the engine draws the heavy body. The weight follows the same Traits root
+as race and sex: static Ghidra analysis of `0x1403c1e30` confirms `Use Traits` (bit 0) copies
+`height and weight` (`docs/research/retail/q10-npc-templates.md`), so a templated base stores the
+resolved root's `NAM7` and not its own. An unresolved chain stores `NULL`, because the value
+retail would apply comes from runtime template resolution the catalog cannot perform. `QNAM`
+stays own-record only until its inheritance is proven. The column arrived after
 the first catalog export without a schema bump (`WORLD_DATABASE_SCHEMA_VERSION` stays 9):
 `create_tables` adds it to an older reused `actor_models`, and the engine probes for it, so a
 database without it still loads.
